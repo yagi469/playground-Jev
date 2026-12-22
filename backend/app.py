@@ -10,6 +10,23 @@ from typesafe_sdk import TypeSafeClient, Choice, Score, Noul
 import json
 
 try:
+    from config import is_fatal_quota_error
+except ImportError:
+    def is_fatal_quota_error(exc: BaseException) -> bool:
+        msg = str(exc).lower()
+        return any(
+            marker in msg
+            for marker in (
+                "monthly spending cap",
+                "project spend cap",
+                "spending cap",
+                "billing#project-spend-caps",
+                "aistudio.google.com/spend",
+                "exceeded your current quota",
+            )
+        )
+
+try:
     from google import genai
     gemini_client = genai.Client()
 except Exception as e:
@@ -565,6 +582,11 @@ System One AI (Jev) による高速な客観診断によって、以下の文章
                 last_error = e
                 err_str = str(e)
                 print(f"[Gemini] {model_name} (試行 {attempt+1}/2) エラー: {err_str}")
+                if is_fatal_quota_error(e):
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Gemini API の利用上限に達しました: {err_str}",
+                    )
                 if "503" in err_str or "UNAVAILABLE" in err_str:
                     time.sleep(1.0)
                     continue

@@ -39,8 +39,57 @@ DEFAULT_BOOK_QUEUE_PATH = os.getenv(
     os.path.normpath(os.path.join(os.path.dirname(__file__), "../yagibrary/docs/book_queue.json"))
 )
 
-# Antigravity SDK 利用フラグ（デフォルト: 有効）
-USE_ANTIGRAVITY_SDK = os.getenv("USE_ANTIGRAVITY_SDK", "true").lower() in ("true", "1", "yes")
+# Antigravity SDK 利用フラグ（デフォルト: 無効 — google-genai を直接利用してオーバーヘッドと長時間リトライを回避）
+USE_ANTIGRAVITY_SDK = os.getenv("USE_ANTIGRAVITY_SDK", "false").lower() in ("true", "1", "yes")
+
+
+class GeminiQuotaExceededError(RuntimeError):
+    """Google AI Studio の月次利用上限 (spending cap) 等、リトライ不能なクォータ超過エラー"""
+
+
+def is_fatal_quota_error(exc: BaseException) -> bool:
+    """課金上限超過など、リトライや他モデルへのフォールバックで回復しないエラーかを判定"""
+    msg = str(exc).lower()
+    fatal_markers = (
+        "monthly spending cap",
+        "project spend cap",
+        "spending cap",
+        "billing#project-spend-caps",
+        "aistudio.google.com/spend",
+        "exceeded your current quota",
+    )
+    return any(marker in msg for marker in fatal_markers)
+
+
+class SafeGenAIModelsAdapter:
+    """google-genai の client.models ラッパー（課金上限エラーを即座に中断可能にする）"""
+    def __init__(self, raw_client):
+        self._raw_client = raw_client
+
+    def generate_content(self, model: str, contents: Any, config: Any = None, **kwargs):
+        try:
+            return self._raw_client.models.generate_content(
+                model=model, contents=contents, config=config, **kwargs
+            )
+        except Exception as e:
+            if is_fatal_quota_error(e):
+                raise GeminiQuotaExceededError(
+                    f"Gemini API の利用上限（spending cap / quota）に達しました。処理を中断します: {e}"
+                ) from e
+            raise
+
+    def __getattr__(self, name):
+        return getattr(self._raw_client.models, name)
+
+
+class SafeGenAIClientAdapter:
+    """google-genai Client 互換ラッパー（課金上限エラーの即時中断付き）"""
+    def __init__(self, raw_client):
+        self.raw_client = raw_client
+        self.models = SafeGenAIModelsAdapter(raw_client)
+
+    def __getattr__(self, name):
+        return getattr(self.raw_client, name)
 
 # Gemini API クライアント（遅延初期化シングルトン）
 gemini_client = None
@@ -118,10 +167,19 @@ class AntigravityModelsAdapter:
 
         return str(item)
 
-    async def _call_agent(self, prompt_input: Any, system_instruction: Optional[str] = None) -> str:
-        from google.antigravity import Agent, LocalAgentConfig
+    async def _call_agent(
+        self,
+        prompt_input: Any,
+        model: Optional[str] = None,
+        system_instruction: Optional[str] = None,
+    ) -> str:
+        from google.antigravity import Agent, LocalAgentConfig, ModelAPIRetryConfig, RetryConfig
         config = LocalAgentConfig(
+            model=model,
             system_instructions=system_instruction,
+            retry_config=RetryConfig(
+                api_retry=ModelAPIRetryConfig(max_retries=1, initial_sleep_duration_ms=1000)
+            ),
         )
         async with Agent(config) as agent:
             resp = await agent.chat(prompt_input)
@@ -154,13 +212,26 @@ class AntigravityModelsAdapter:
             else:
                 converted_contents = self._convert_content_item(contents, agy_types)
 
-            res_text = self._run_coro_sync(self._call_agent(converted_contents, system_instruction=sys_inst))
+            res_text = self._run_coro_sync(
+                self._call_agent(converted_contents, model=model, system_instruction=sys_inst)
+            )
             return AntigravityResponseCompat(res_text)
         except Exception as e:
+            if is_fatal_quota_error(e):
+                raise GeminiQuotaExceededError(
+                    f"Gemini API の利用上限（spending cap / quota）に達しました。処理を中断します: {e}"
+                ) from e
             print(f"⚠️ Antigravity SDK 生成エラー: {e} -> 従来の genai にフォールバックします")
-            return self.fallback_client.models.generate_content(
-                model=model, contents=contents, config=config, **kwargs
-            )
+            try:
+                return self.fallback_client.models.generate_content(
+                    model=model, contents=contents, config=config, **kwargs
+                )
+            except Exception as fe:
+                if is_fatal_quota_error(fe):
+                    raise GeminiQuotaExceededError(
+                        f"Gemini API の利用上限（spending cap / quota）に達しました。処理を中断します: {fe}"
+                    ) from fe
+                raise
 
 
 class AntigravityClientAdapter:
@@ -190,9 +261,9 @@ def init_gemini_client():
                 gemini_client = AntigravityClientAdapter(raw_client)
             except ImportError:
                 print("ℹ️ google-antigravity が見つからないため、通常の genai.Client を使用します")
-                gemini_client = raw_client
+                gemini_client = SafeGenAIClientAdapter(raw_client) if raw_client is not None else None
         else:
-            gemini_client = raw_client
+            gemini_client = SafeGenAIClientAdapter(raw_client) if raw_client is not None else None
 
         if gemini_client is None:
             raise RuntimeError("クライアントの初期化に失敗しました。")

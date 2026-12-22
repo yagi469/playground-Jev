@@ -6,7 +6,7 @@ Evaluator-Optimizer 自律リライト推敲ループ
 """
 
 from typing import List, Dict, Any, Optional, Tuple
-from config import init_gemini_client
+from config import init_gemini_client, GeminiQuotaExceededError
 from core.figure_extractor import build_figures_prompt_components
 from generators.prompts import get_genre_blog_config
 from score_post import verify_post_with_jev
@@ -100,6 +100,8 @@ Markdown形式で出力してください。
             post_text = response.text
             print(f"  ✓ Gemini 執筆完了 (モデル: {model_name})")
             break
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"  ⚠️ {model_name} でのエラー: {e}")
 
@@ -293,6 +295,8 @@ def rewrite_doc_blog_post_with_gemini(
             post_text = response.text
             print(f"  ✓ Gemini リライト完了 (モデル: {model_name})")
             break
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"  ⚠️ {model_name} でのエラー: {e}")
 

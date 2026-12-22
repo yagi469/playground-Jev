@@ -8,7 +8,7 @@ import os
 import json
 from typing import List, Dict, Any, Optional, Tuple
 from typesafe_sdk import Score, Noul
-from config import init_gemini_client, get_typesafe_client
+from config import init_gemini_client, get_typesafe_client, GeminiQuotaExceededError
 from core.figure_extractor import build_figures_prompt_components
 from generators.prompts import get_genre_blog_config
 from score_post import verify_post_with_jev
@@ -264,6 +264,8 @@ Markdown形式で出力してください。
             post_text = response.text
             print(f"  ✓ Gemini 執筆完了 (モデル: {model_name})")
             break
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"  ⚠️ {model_name} でのエラー: {e}")
 
@@ -394,6 +396,8 @@ Markdown形式で出力してください。
             rewritten_text = response.text
             print(f"  ✓ Gemini リライト完了 (Round {revision_round}, モデル: {model_name})")
             break
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"  ⚠️ {model_name} でのリライトエラー: {e}")
 

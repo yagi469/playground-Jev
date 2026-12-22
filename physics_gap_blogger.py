@@ -25,6 +25,7 @@ import base64
 
 import yaml
 from dotenv import load_dotenv
+from config import GeminiQuotaExceededError, is_fatal_quota_error
 
 # 環境変数の読み込み
 load_dotenv(".env.local")
@@ -651,6 +652,8 @@ tags:
             print(f"  ✓ 執筆完了 (モデル: {m})")
             break
         except Exception as e:
+            if is_fatal_quota_error(e):
+                raise GeminiQuotaExceededError(f"Gemini API の利用上限に達しました: {e}") from e
             print(f"  ⚠️ {m} でのエラー: {e}")
 
     if not post_text:

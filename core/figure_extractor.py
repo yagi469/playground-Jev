@@ -40,7 +40,7 @@ def detect_and_crop_figures_with_gemini(
         print("   ⚠️ Pillow (PIL) が利用できないため、図表自動切り抜きをスキップします。'pip install pillow' を推奨します。")
         return []
 
-    from config import init_gemini_client
+    from config import init_gemini_client, GeminiQuotaExceededError
     from google.genai import types
 
     try:
@@ -78,6 +78,8 @@ def detect_and_crop_figures_with_gemini(
             )
             response_text = res.text
             break
+        except GeminiQuotaExceededError:
+            raise
         except Exception:
             continue
 
@@ -252,6 +254,8 @@ def extract_pdf_figures(
                             break
                         figures.append(cf)
                         fig_idx += 1
+                except GeminiQuotaExceededError:
+                    raise
                 except Exception as e:
                     print(f"   ⚠️ AI図表切り抜き失敗 (p.{pno + 1}): {e}")
             continue

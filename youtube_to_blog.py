@@ -34,6 +34,7 @@ import argparse
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional, Tuple, List
 from dotenv import load_dotenv
+from config import GeminiQuotaExceededError, is_fatal_quota_error
 
 load_dotenv(".env.local")
 load_dotenv(".env")
@@ -280,6 +281,8 @@ def rewrite_youtube_post_with_gemini(
             print(f"  ✓ Gemini リライト完了 (モデル: {model_name})")
             break
         except Exception as e:
+            if is_fatal_quota_error(e):
+                raise GeminiQuotaExceededError(f"Gemini API の利用上限に達しました: {e}") from e
             print(f"  ⚠️ {model_name} でのエラー: {e}")
 
     if not rewritten_text:

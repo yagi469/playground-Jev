@@ -25,7 +25,7 @@ try:
 except ImportError:
     fitz = None
 
-from config import init_gemini_client
+from config import init_gemini_client, GeminiQuotaExceededError
 from core.figure_extractor import extract_pdf_figures
 from score_post import classify_genre_with_jev
 
@@ -195,6 +195,8 @@ def detect_pdf_nombre_offset(
                 offset = probe_p - printed_p
                 print(f"   📏 [ノンブル照合成功] PDF物理第 {probe_p} ページ ＝ 書籍ノンブル p.{printed_p} → オフセット: +{offset} ページ")
                 return offset
+        except GeminiQuotaExceededError:
+            raise
         except Exception:
             continue
 
@@ -346,6 +348,8 @@ def resolve_chapter_pages_from_toc(
                 return range_str
             else:
                 print(f"   ℹ️ 目次内に直接該当する見出しは見つかりませんでした（デフォルト走査を行います）。")
+    except GeminiQuotaExceededError:
+        raise
     except Exception as e:
         print(f"   ⚠️ 目次AIスキャン失敗: {e}")
 
@@ -430,6 +434,8 @@ def load_and_process_local_file(
                 meta = json.loads(json_match.group(1))
             else:
                 meta = json.loads(raw_text.strip())
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"   ⚠️ メタデータ抽出フォールバック: {e}")
             meta = {
@@ -505,6 +511,8 @@ def load_and_process_local_file(
                 meta = json.loads(json_match.group(1))
             else:
                 meta = json.loads(raw_text.strip())
+        except GeminiQuotaExceededError:
+            raise
         except Exception as e:
             print(f"   ⚠️ メタデータ抽出フォールバック: {e}")
             meta = {
