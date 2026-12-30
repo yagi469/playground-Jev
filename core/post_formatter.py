@@ -14,6 +14,121 @@ from config import DEFAULT_YAGIBRARY_POSTS_DIR
 from core.figure_extractor import embed_figures_in_markdown
 
 
+# yagibrary 側の正規40タグ（タグの無限増殖・表記ゆれを防止）
+CANONICAL_TAGS = [
+    "物理学", "数理物理", "超弦理論", "場の量子論", "AdS-CFT", "共形場理論",
+    "超対称性", "微分幾何学", "量子情報", "量子重力",
+    "統計・回帰分析", "因果推論",
+    "AI・LLM", "AIエージェント",
+    "AWS", "インフラ", "クラウド",
+    "セキュリティ", "Webセキュリティ", "Web開発", "Python",
+    "アーキテクチャ", "エンジニアリング", "ソフトウェア設計", "DSL", "プログラミング",
+    "ビジネス", "マネジメント", "キャリア", "起業", "生産性", "意思決定",
+    "資産形成", "キャッシュフロー・クワドラント",
+    "読書論考", "古典・歴史", "教養", "健康", "週4時間だけ働く", "動画解説",
+]
+
+TAG_ALIASES = {
+    "数理物理学": "数理物理",
+    "微分幾何": "微分幾何学",
+    "素粒子論": "超弦理論",
+    "M理論": "超弦理論",
+    "F理論": "超弦理論",
+    "Dブレーン": "超弦理論",
+    "ゲージ理論": "場の量子論",
+    "有効場の理論": "場の量子論",
+    "トポロジカル場論": "場の量子論",
+    "TQFT": "場の量子論",
+    "双対性": "場の量子論",
+    "超対称共形場理論": "共形場理論",
+    "超共形場理論": "共形場理論",
+    "カイラル代数": "共形場理論",
+    "ホログラフィ": "AdS-CFT",
+    "計量経済学": "統計・回帰分析",
+    "統計学": "統計・回帰分析",
+    "回帰不連続デザイン": "統計・回帰分析",
+    "ノンパラメトリック回帰": "統計・回帰分析",
+    "AI": "AI・LLM",
+    "LLM": "AI・LLM",
+    "LLMOps": "AI・LLM",
+    "生成AI": "AI・LLM",
+    "ループエンジニアリング": "AIエージェント",
+    "AWS入門": "AWS",
+    "SAA": "AWS",
+    "Webアプリケーションセキュリティ": "Webセキュリティ",
+    "ウェブセキュリティ": "Webセキュリティ",
+    "脆弱性": "Webセキュリティ",
+    "脆弱性診断": "Webセキュリティ",
+    "セキュアプログラミング": "Webセキュリティ",
+    "セキュアコーディング": "Webセキュリティ",
+    "Flask": "Python",
+    "ソフトウェアアーキテクチャ": "アーキテクチャ",
+    "システム設計": "アーキテクチャ",
+    "システム開発": "エンジニアリング",
+    "デザインパターン": "ソフトウェア設計",
+    "設計パターン": "ソフトウェア設計",
+    "ドメイン特化言語": "DSL",
+    "Martin Fowler": "DSL",
+    "構文解析": "DSL",
+    "プログラミング言語": "プログラミング",
+    "組織論": "マネジメント",
+    "組織マネジメント": "マネジメント",
+    "リーダーシップ": "マネジメント",
+    "キャリア戦略": "キャリア",
+    "キャリア論": "キャリア",
+    "スタートアップ": "起業",
+    "マイクロ起業": "起業",
+    "小さくはじめよう": "起業",
+    "生産工学": "生産性",
+    "心理学": "意思決定",
+    "人間心理": "意思決定",
+    "ファイナンス": "資産形成",
+    "キャッシュフロー": "資産形成",
+    "文献解説": "読書論考",
+    "書評": "読書論考",
+    "古典": "古典・歴史",
+    "歴史": "古典・歴史",
+    "オデュッセイア": "古典・歴史",
+    "ホメロス": "古典・歴史",
+    "栄養学": "健康",
+    "フォーエバー・ストロング": "健康",
+    "YouTube解説": "動画解説",
+    "動画要約": "動画解説",
+}
+
+_CANONICAL_SET = set(CANONICAL_TAGS)
+
+
+def normalize_tags(raw_tags: List[Any], genre: str = "general", max_tags: int = 5) -> List[str]:
+    """タグを yagibrary の正規40タグに正規化・制限する"""
+    result: List[str] = []
+    for t in raw_tags or []:
+        t_clean = str(t).strip().replace('/', '-').replace('\\', '-').replace(':', '-')
+        if not t_clean:
+            continue
+        mapped = t_clean if t_clean in _CANONICAL_SET else TAG_ALIASES.get(t_clean)
+        if mapped and mapped in _CANONICAL_SET and mapped not in result:
+            result.append(mapped)
+        if len(result) >= max_tags:
+            break
+
+    if not result:
+        if genre in ["physics", "math"]:
+            result = ["物理学", "数理物理"]
+        elif genre in ["stats"]:
+            result = ["統計・回帰分析", "因果推論"]
+        elif genre in ["tech", "engineering"]:
+            result = ["エンジニアリング", "アーキテクチャ"]
+        elif genre in ["business", "management"]:
+            result = ["ビジネス", "マネジメント"]
+        elif genre in ["classics", "history", "humanities"]:
+            result = ["古典・歴史", "教養"]
+        else:
+            result = ["読書論考", "教養"]
+
+    return result
+
+
 def get_existing_arxiv_ids(posts_dir: str) -> set:
     """
     保存先ディレクトリ内の既存記事から、既に執筆済みの arXiv ID を収集。
@@ -92,7 +207,7 @@ def load_existing_posts_index(posts_dir: Optional[str] = None) -> List[Dict[str,
                         "title": title,
                         "summary": summary,
                         "tags": tags if isinstance(tags, list) else [],
-                        "url": f"/posts/{slug}",
+                        "url": f"/posts/{slug}/",
                     })
         except Exception:
             continue
@@ -212,11 +327,7 @@ def format_post_for_yagibrary(
     if not tags or not isinstance(tags, list):
         tags = ["物理学", "量子情報", paper["jev_metrics"].get("subfield", "理論物理")]
 
-    cleaned_tags = []
-    for t in tags:
-        t_clean = str(t).strip().replace('/', '-').replace('\\', '-').replace(':', '-')
-        if t_clean and t_clean not in cleaned_tags:
-            cleaned_tags.append(t_clean)
+    cleaned_tags = normalize_tags(tags, genre="physics")
 
     jst = timezone(timedelta(hours=9))
     post_time = datetime.now(jst) + timedelta(seconds=time_offset_seconds)
@@ -224,6 +335,7 @@ def format_post_for_yagibrary(
 
     body = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", body)
     body = re.sub(r"(?<!\$)\$\$(?!\$)\s*([^\n]+?)\s*\$\$(?!\$)", r"\n\n$$\n\1\n$$\n\n", body)
+    body = re.sub(r"\]\((/(?:posts|tags)/[^)/?#]+)\)", r"](\1/)", body)
 
     figs_to_embed = figures or paper.get("figures")
     body = embed_figures_in_markdown(body, figs_to_embed)
@@ -243,38 +355,9 @@ def format_post_for_yagibrary(
 {chr(10).join(rel_lines)}
 """
 
+    # 内部採点レポート（.pdf名やJevスコア）は公開HTMLに出さず、ログにのみ記録
     revision_count = len(history) if history else 1
-    history_steps = []
-    if history:
-        for h in history:
-            round_lbl = f"第{h.get('round', 1)}稿"
-            score_lbl = f"{h.get('total_score', 0):.2f}点"
-            status_lbl = "合格" if h.get("passed") else f"足切り ({h.get('diagnosis', '要改善')})"
-            history_steps.append(f"{round_lbl}: {score_lbl} [{status_lbl}]")
-    history_summary = " ➡️ ".join(history_steps) if history_steps else f"{quality.get('total_score', 0):.2f}点"
-
-    meta_section = f"""
-
----
-
-### 📊 本日の自律型 AI パイプライン採点レポート
-- <strong>選定元</strong>: [<a href="{paper['url']}" target="_blank" rel="noopener noreferrer">arXiv:{paper['arxiv_id']}</a>] / カテゴリ: {', '.join(paper['categories'])}
-- <strong>本日のランキング</strong>: 第{rank}位（選考スコア: <code>{paper['jev_metrics']['total_score']}</code>）
-- <strong>Jev 論文スクリーニング</strong>:
-  - 数理物理核心度: <code>{paper['jev_metrics'].get('is_math_physics_core', paper['jev_metrics'].get('is_quantum_relevant', 0.0))*100:.1f}%</code>
-  - 理論的新規性・深度: <code>{paper['jev_metrics']['theoretical_depth']:.2f} / 3.0</code>
-  - 話題性・アピール度: <code>{paper['jev_metrics']['blog_appeal']:.2f} / 3.0</code>
-  - サブ領域: <code>{paper['jev_metrics']['subfield']}</code>
-- <strong>Jev 記事品質推敲（Evaluator-Optimizer）</strong>:
-  - 最終品質スコア: <code>{quality.get('total_score', 0):.2f} / 12.0</code>（判定: <code>{'合格' if quality.get('passed') else '足切り後採用'}</code>）
-  - 数理・理論の具体性: <code>{quality.get('math_depth', 0):.2f} / 3.0</code>
-  - 行間・途中計算の丁寧さ: <code>{quality.get('clarity', 0):.2f} / 3.0</code>
-  - 筆者オピニオン度: <code>{quality.get('stance', 0):.2f} / 3.0</code>
-  - 知的好奇心刺激度: <code>{quality.get('appeal', 0):.2f} / 3.0</code>
-  - 「で、あなたの意見は？」リスク: <code>{quality.get('lack_of_opinion_risk', 0)*100:.1f}%</code>
-  - 「難解・置いてけぼり」リスク: <code>{quality.get('rushed_math_risk', 0)*100:.1f}%</code>
-  - 自律推敲・改善プロセス (計 {revision_count} 回): <code>{history_summary}</code>
-"""
+    print(f"📊 [arXiv 品質ログ] {paper['arxiv_id']} | score={quality.get('total_score', 0):.2f}/12.0 | revisions={revision_count}")
 
     frontmatter_dict = {
         "title": title,
@@ -290,7 +373,7 @@ def format_post_for_yagibrary(
         default_flow_style=False
     ).strip()
 
-    return f"---\n{frontmatter_yaml}\n---\n\n{body}{related_section}\n{meta_section}"
+    return f"---\n{frontmatter_yaml}\n---\n\n{body}{related_section}"
 
 
 def format_doc_post_for_yagibrary(
@@ -358,23 +441,15 @@ def format_doc_post_for_yagibrary(
         else:
             tags = ["読書論考", "文献解説", "教養"]
 
-    cleaned_tags = []
-    if extra_tags and isinstance(extra_tags, list):
-        for et in extra_tags:
-            et_clean = str(et).strip().replace('/', '-').replace('\\', '-').replace(':', '-')
-            if et_clean and et_clean not in cleaned_tags:
-                cleaned_tags.append(et_clean)
-
-    for t in tags:
-        t_clean = str(t).strip().replace('/', '-').replace('\\', '-').replace(':', '-')
-        if t_clean and t_clean not in cleaned_tags:
-            cleaned_tags.append(t_clean)
+    combined_raw_tags = (extra_tags if isinstance(extra_tags, list) else []) + tags
+    cleaned_tags = normalize_tags(combined_raw_tags, genre=genre)
 
     jst = timezone(timedelta(hours=9))
     now_jst = datetime.now(jst).strftime("%Y-%m-%dT%H:%M:%S+09:00")
 
     body = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", body)
     body = re.sub(r"(?<!\$)\$\$(?!\$)\s*([^\n]+?)\s*\$\$(?!\$)", r"\n\n$$\n\1\n$$\n\n", body)
+    body = re.sub(r"\]\((/(?:posts|tags)/[^)/?#]+)\)", r"](\1/)", body)
 
     figs_to_embed = figures or doc_info.get("figures")
     body = embed_figures_in_markdown(body, figs_to_embed)
@@ -394,53 +469,9 @@ def format_doc_post_for_yagibrary(
 {chr(10).join(rel_lines)}
 """
 
+    # 内部解析レポート（ローカル.pdfファイル名・Jevスコア）は公開HTMLに出さず、ログにのみ記録
     revision_count = len(history) if history else 1
-    history_steps = []
-    if history:
-        for h in history:
-            round_lbl = f"第{h.get('round', 1)}稿"
-            score_lbl = f"{h.get('total_score', 0):.2f}点"
-            if h.get("passed"):
-                status_lbl = "合格 (最高品質)" if h.get("diagnosis") == "high_quality" else "合格"
-            else:
-                diag = h.get('diagnosis', '要改善')
-                status_lbl = "推敲継続" if diag == "high_quality" else f"要改善 ({diag})"
-            history_steps.append(f"{round_lbl}: {score_lbl} [{status_lbl}]")
-    history_summary = " ➡️ ".join(history_steps) if history_steps else f"{quality.get('total_score', 0):.2f}点"
-
-    final_pass_str = (
-        "合格 (最高品質クリア)" if quality.get("passed") and quality.get("diagnosis") == "high_quality"
-        else ("合格" if quality.get("passed")
-        else ("高評価採用" if quality.get("total_score", 0) >= 10.0
-        else "足切り後採用"))
-    )
-
-    chapter_info = f"- <strong>対象章・セクション</strong>: {doc_info['chapter_hint']}\n" if doc_info.get("chapter_hint") else ""
-    if genre in ["physics", "math"]:
-        depth_label = "数理・理論の具体性"
-    elif genre in ["tech", "engineering"]:
-        depth_label = "技術・アーキテクチャの具体性"
-    elif genre in ["classics", "history", "humanities"]:
-        depth_label = "人間ドラマ・知略の具体性"
-    else:
-        depth_label = "モデル・因果関係の具体性"
-
-    meta_section = f"""
-
----
-
-### 📊 本日の自律型 AI ドキュメント解析レポート
-- <strong>解析対象</strong>: <code>{doc_info['file_name']}</code> ({doc_info.get('page_label', '全編')})
-- <strong>判定ジャンル</strong>: <code>{genre}</code>
-{chapter_info}- <strong>Jev 記事品質推敲（Evaluator-Optimizer）</strong>:
-  - 最終品質スコア: <code>{quality.get('total_score', 0):.2f} / 12.0</code>（判定: <code>{final_pass_str}</code>）
-  - {depth_label}: <code>{quality.get('math_depth', 0):.2f} / 3.0</code>
-  - 構成の明快さ: <code>{quality.get('clarity', 0):.2f} / 3.0</code>
-  - 筆者オピニオン度: <code>{quality.get('stance', 0):.2f} / 3.0</code>
-  - 知的好奇心刺激度: <code>{quality.get('appeal', 0):.2f} / 3.0</code>
-  - 「で、あなたの意見は？」リスク: <code>{quality.get('lack_of_opinion_risk', 0)*100:.1f}%</code>
-  - 自律推敲・改善プロセス (計 {revision_count} 回): <code>{history_summary}</code>
-"""
+    print(f"📊 [Doc 品質ログ] {doc_info.get('file_name', '-')} | genre={genre} | score={quality.get('total_score', 0):.2f}/12.0 | revisions={revision_count}")
 
     frontmatter_dict = {
         "title": title,
@@ -456,4 +487,4 @@ def format_doc_post_for_yagibrary(
         default_flow_style=False
     ).strip()
 
-    return f"---\n{frontmatter_yaml}\n---\n\n{body}{related_section}\n{meta_section}"
+    return f"---\n{frontmatter_yaml}\n---\n\n{body}{related_section}"
